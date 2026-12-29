@@ -3,7 +3,7 @@ import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { PlaceDimInput } from '@/components/PlaceDimInput';
+import { DimensionInput } from '@/components/DimensionInput';
 import { boxesCountLabel, fmtNum, pluralRu } from '@/domain/format';
 import {
   ALIGNMENT_H_VALUES,
@@ -50,13 +50,13 @@ export function LeftSidebar({ planner }: { planner: PlannerApi }) {
         Место
       </h2>
       <div className="grid grid-cols-2 gap-2">
-        <PlaceDimInput
+        <DimensionInput
           label="Ширина"
           value={layout.placeMm.width}
           onCommit={(value) => planner.setPlaceDimension('width', value)}
           testId="place-width"
         />
-        <PlaceDimInput
+        <DimensionInput
           label="Глубина"
           value={layout.placeMm.depth}
           onCommit={(value) => planner.setPlaceDimension('depth', value)}

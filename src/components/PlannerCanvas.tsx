@@ -1,21 +1,38 @@
 import * as React from 'react';
+import { Plus, X } from 'lucide-react';
 import { BOX_PALETTE, GRID_MM } from '@/domain/constants';
-import { fmtNum } from '@/domain/format';
+import { fmtNum, pluralRu } from '@/domain/format';
 import { alignmentTitle, computeInsetsMm } from '@/domain/grid';
 import { canPlaceRect } from '@/domain/layout';
-import type { Alignment, Box, GridInfo, PlaceMm, Rect } from '@/domain/types';
+import { boxFitsBed, pieceFitsBed, type PieceInfo } from '@/domain/split';
+import type {
+  Alignment,
+  BedMm,
+  Box,
+  GridInfo,
+  PlaceMm,
+  PlannerMode,
+  Rect,
+} from '@/domain/types';
 import { cn } from '@/lib/utils';
 
 interface PlannerCanvasProps {
+  mode: PlannerMode;
   grid: GridInfo;
   placeMm: PlaceMm;
   alignment: Alignment;
   boxes: Box[];
   selectedBoxId: string | null;
+  printerBedMm: BedMm;
+  columnCuts: number[];
+  rowCuts: number[];
+  pieces: PieceInfo[];
   onSelectBox: (id: string | null) => void;
   onCreateBox: (rect: Rect) => void;
   onMoveBox: (id: string, col: number, row: number) => void;
   onResizeBox: (id: string, rect: Rect) => void;
+  onToggleColumnCut: (boundary: number) => void;
+  onToggleRowCut: (boundary: number) => void;
 }
 
 type Handle = 'tl' | 'tr' | 'bl' | 'br';
@@ -38,16 +55,24 @@ const MAX_CELL_PX = 56;
 const MIN_CANVAS_PX = 120;
 
 export function PlannerCanvas({
+  mode,
   grid,
   placeMm,
   alignment,
   boxes,
   selectedBoxId,
+  printerBedMm,
+  columnCuts,
+  rowCuts,
+  pieces,
   onSelectBox,
   onCreateBox,
   onMoveBox,
   onResizeBox,
+  onToggleColumnCut,
+  onToggleRowCut,
 }: PlannerCanvasProps) {
+  const interactive = mode === 'layout';
   const canvasRef = React.useRef<HTMLElement | null>(null);
   const gridRef = React.useRef<HTMLDivElement | null>(null);
   const sessionRef = React.useRef<DragSession | null>(null);
@@ -66,6 +91,13 @@ export function PlannerCanvas({
     return () => observer.disconnect();
   }, []);
 
+  React.useEffect(() => {
+    if (!interactive && sessionRef.current) {
+      sessionRef.current = null;
+      setDrag(null);
+    }
+  }, [interactive]);
+
   const hasSize = canvasSize.width > 20 && canvasSize.height > 20;
   const padX = 72;
   const padY = 84;
@@ -80,6 +112,10 @@ export function PlannerCanvas({
   const insets = computeInsetsMm(grid, alignment);
   const gridPxW = grid.cols * cellPx;
   const gridPxH = grid.rows * cellPx;
+
+  const unfitPieces = pieces.filter((piece) => !pieceFitsBed(piece, printerBedMm));
+  const columnCutList = columnCuts.filter((cut) => cut >= 1 && cut <= grid.cols - 1);
+  const rowCutList = rowCuts.filter((cut) => cut >= 1 && cut <= grid.rows - 1);
 
   const cellAt = React.useCallback(
     (clientX: number, clientY: number): { col: number; row: number } => {
@@ -96,7 +132,7 @@ export function PlannerCanvas({
   );
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+    if (!interactive || event.button !== 0) return;
     const target = event.target as HTMLElement;
     const boxElement = target.closest<HTMLElement>('[data-box-id]');
     const handleElement = target.closest<HTMLElement>('[data-handle]');
@@ -161,7 +197,7 @@ export function PlannerCanvas({
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const session = sessionRef.current;
-    if (!session || session.pointerId !== event.pointerId) return;
+    if (!interactive || !session || session.pointerId !== event.pointerId) return;
     const cell = cellAt(event.clientX, event.clientY);
     let next: DragSession = session;
 
@@ -191,8 +227,7 @@ export function PlannerCanvas({
         ...session,
         current: rect,
         candidateValid: canPlaceRect(rect, grid, boxes, session.boxId),
-        moved:
-          session.moved || col !== session.origin.col || row !== session.origin.row,
+        moved: session.moved || col !== session.origin.col || row !== session.origin.row,
       };
     } else if (session.kind === 'resize' && session.origin && session.handle && session.boxId) {
       const origin = session.origin;
@@ -262,7 +297,11 @@ export function PlannerCanvas({
   };
 
   const activeRect =
-    drag && drag.kind !== 'create' && drag.current && drag.candidateValid ? drag.current : null;
+    interactive && drag && drag.kind !== 'create' && drag.current && drag.candidateValid
+      ? drag.current
+      : null;
+
+  const piecesWord = pluralRu(pieces.length, ['часть', 'части', 'частей']);
 
   return (
     <main
@@ -272,9 +311,21 @@ export function PlannerCanvas({
     >
       {hasSize ? (
         <div className="relative" style={{ width: placePxW, height: placePxH }} data-testid="place">
-          <div className="absolute bottom-full left-0 mb-[9px] whitespace-nowrap text-[11.5px] text-muted-foreground">
-            <b className="font-medium text-[#57534E]">Место</b> {fmtNum(placeMm.width)} ×{' '}
-            {fmtNum(placeMm.depth)} мм · привязка {alignmentTitle(alignment.h, alignment.v)}
+          <div className="absolute bottom-full left-0 right-0 mb-[9px] flex items-baseline justify-between gap-4 whitespace-nowrap text-[11.5px] text-muted-foreground">
+            <span>
+              <b className="font-medium text-[#57534E]">Место</b> {fmtNum(placeMm.width)} ×{' '}
+              {fmtNum(placeMm.depth)} мм · привязка {alignmentTitle(alignment.h, alignment.v)}
+            </span>
+            <span
+              data-testid="baseplate-summary"
+              data-unfit={unfitPieces.length > 0 ? 'true' : 'false'}
+              className={cn(unfitPieces.length > 0 && 'font-medium text-[#B45309]')}
+            >
+              Основание: {pieces.length} {piecesWord}
+              {unfitPieces.length > 0
+                ? ` · ${unfitPieces.length} не ${pluralRu(unfitPieces.length, ['влезает', 'влезают', 'влезают'])}`
+                : ''}
+            </span>
           </div>
           <div className="pointer-events-none absolute inset-0 rounded-[3px] border border-dashed border-[#A8A29E] bg-white/55" />
           <div
@@ -282,11 +333,12 @@ export function PlannerCanvas({
             data-testid="grid"
             data-cols={grid.cols}
             data-rows={grid.rows}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={(event) => finishDrag(event, false)}
-            onPointerCancel={(event) => finishDrag(event, true)}
-            className="absolute touch-none select-none"
+            data-mode={mode}
+            onPointerDown={interactive ? handlePointerDown : undefined}
+            onPointerMove={interactive ? handlePointerMove : undefined}
+            onPointerUp={interactive ? (event) => finishDrag(event, false) : undefined}
+            onPointerCancel={interactive ? (event) => finishDrag(event, true) : undefined}
+            className={cn('absolute select-none', interactive && 'touch-none')}
             style={{
               left: insets.left * pxPerMm,
               top: insets.top * pxPerMm,
@@ -300,8 +352,9 @@ export function PlannerCanvas({
             }}
           >
             {boxes.map((box) => {
-              const isSelected = selectedBoxId === box.id;
-              const isDragged = drag !== null && drag.kind !== 'create' && drag.boxId === box.id;
+              const isSelected = interactive && selectedBoxId === box.id;
+              const isDragged =
+                interactive && drag !== null && drag.kind !== 'create' && drag.boxId === box.id;
               const rect: Rect =
                 isDragged && activeRect
                   ? activeRect
@@ -309,9 +362,10 @@ export function PlannerCanvas({
               const color = BOX_PALETTE[box.color % BOX_PALETTE.length];
               const boxW = rect.w * cellPx;
               const boxH = rect.d * cellPx;
-              const showLabels = boxW >= 36 && boxH >= 28;
+              const showLabels = interactive && boxW >= 36 && boxH >= 28;
               const borderRadius = cellPx >= 32 ? 8 : 4;
-              const showHandles = isSelected && !isDragged;
+              const showHandles = interactive && isSelected && !isDragged;
+              const oversized = interactive && !boxFitsBed(box, printerBedMm);
               return (
                 <div
                   key={box.id}
@@ -323,6 +377,7 @@ export function PlannerCanvas({
                   data-d={rect.d}
                   data-h={box.h}
                   data-selected={isSelected ? 'true' : undefined}
+                  data-oversized={oversized ? 'true' : undefined}
                   className="absolute select-none"
                   style={{
                     left: rect.col * cellPx,
@@ -331,8 +386,10 @@ export function PlannerCanvas({
                     height: boxH,
                     padding: 3,
                     zIndex: isSelected ? 20 : 10,
-                    cursor: isDragged ? 'grabbing' : 'grab',
+                    cursor: interactive ? (isDragged ? 'grabbing' : 'grab') : 'default',
                     touchAction: 'none',
+                    pointerEvents: interactive ? 'auto' : 'none',
+                    opacity: interactive ? 1 : 0.32,
                   }}
                 >
                   <div
@@ -371,11 +428,20 @@ export function PlannerCanvas({
                         ))
                       : null}
                   </div>
+                  {oversized ? (
+                    <span
+                      data-testid="box-oversize-badge"
+                      title="Бокс больше стола принтера"
+                      className="absolute right-0 top-0 z-40 flex size-[15px] translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#B45309] text-[9px] font-bold text-white"
+                    >
+                      !
+                    </span>
+                  ) : null}
                 </div>
               );
             })}
 
-            {drag && drag.kind === 'create' && drag.current ? (
+            {drag && drag.kind === 'create' && drag.current && interactive ? (
               <div
                 data-testid="create-preview"
                 className="pointer-events-none absolute z-30"
@@ -398,15 +464,163 @@ export function PlannerCanvas({
                 />
               </div>
             ) : null}
+
+            {mode === 'baseplate'
+              ? pieces
+                  .filter((piece) => !pieceFitsBed(piece, printerBedMm))
+                  .map((piece) => (
+                    <div
+                      key={`unfit-${piece.rowIndex}-${piece.colIndex}`}
+                      className="pointer-events-none absolute z-20 rounded-[2px] border-2 border-dashed border-[#D97706] bg-[#F59E0B]/10"
+                      style={{
+                        left: piece.col0 * cellPx,
+                        top: piece.row0 * cellPx,
+                        width: piece.cols * cellPx,
+                        height: piece.rows * cellPx,
+                      }}
+                    />
+                  ))
+              : null}
+
+            {columnCutList.map((cut) => (
+              <div
+                key={`cut-col-${cut}`}
+                data-testid={`cut-line-col-${cut}`}
+                className="pointer-events-none absolute bottom-0 top-0 z-40 -translate-x-1/2 border-l-2 border-dashed border-primary"
+                style={{ left: cut * cellPx, opacity: mode === 'baseplate' ? 0.9 : 0.65 }}
+              />
+            ))}
+            {rowCutList.map((cut) => (
+              <div
+                key={`cut-row-${cut}`}
+                data-testid={`cut-line-row-${cut}`}
+                className="pointer-events-none absolute left-0 right-0 z-40 -translate-y-1/2 border-t-2 border-dashed border-primary"
+                style={{ top: cut * cellPx, opacity: mode === 'baseplate' ? 0.9 : 0.65 }}
+              />
+            ))}
+
+            {mode === 'baseplate'
+              ? pieces.map((piece) => {
+                  const fits = pieceFitsBed(piece, printerBedMm);
+                  const cx = (piece.col0 + piece.cols / 2) * cellPx;
+                  const cy = (piece.row0 + piece.rows / 2) * cellPx;
+                  return (
+                    <div
+                      key={`piece-${piece.rowIndex}-${piece.colIndex}`}
+                      data-testid="split-piece"
+                      data-fit={fits ? 'true' : 'false'}
+                      className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-md border bg-card/90 px-1.5 py-0.5 font-mono text-[11px] font-medium shadow-sm"
+                      style={{
+                        left: cx,
+                        top: cy,
+                        borderColor: fits ? '#D6D3D1' : '#D97706',
+                        color: fits ? '#1C1917' : '#9A3412',
+                      }}
+                    >
+                      {piece.cols}×{piece.rows}
+                      {fits ? '' : ' !'}
+                    </div>
+                  );
+                })
+              : null}
+
+            {mode === 'baseplate'
+              ? Array.from({ length: Math.max(0, grid.cols - 1) }, (_, index) => index + 1).map(
+                  (boundary) => {
+                    const active = columnCutList.includes(boundary);
+                    return (
+                      <button
+                        key={`col-btn-${boundary}`}
+                        type="button"
+                        data-testid={`col-cut-${boundary}`}
+                        aria-pressed={active}
+                        aria-label={
+                          active
+                            ? `Убрать разрез после колонки ${boundary}`
+                            : `Разрез после колонки ${boundary}`
+                        }
+                        title={
+                          active
+                            ? `Убрать разрез после колонки ${boundary}`
+                            : `Разрезать после колонки ${boundary}`
+                        }
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onToggleColumnCut(boundary);
+                        }}
+                        className={cn(
+                          'absolute z-50 flex size-[18px] -translate-x-1/2 items-center justify-center rounded-full border shadow-sm transition-colors',
+                          active
+                            ? 'border-[#1C1917] bg-[#1C1917] text-white hover:bg-[#292524]'
+                            : 'border-input bg-card text-[#57534E] hover:bg-secondary',
+                        )}
+                        style={{ left: boundary * cellPx, top: gridPxH + 12 }}
+                      >
+                        {active ? <X className="size-3" /> : <Plus className="size-3" />}
+                      </button>
+                    );
+                  },
+                )
+              : null}
+
+            {mode === 'baseplate'
+              ? Array.from({ length: Math.max(0, grid.rows - 1) }, (_, index) => index + 1).map(
+                  (boundary) => {
+                    const active = rowCutList.includes(boundary);
+                    return (
+                      <button
+                        key={`row-btn-${boundary}`}
+                        type="button"
+                        data-testid={`row-cut-${boundary}`}
+                        aria-pressed={active}
+                        aria-label={
+                          active
+                            ? `Убрать разрез после строки ${boundary}`
+                            : `Разрез после строки ${boundary}`
+                        }
+                        title={
+                          active
+                            ? `Убрать разрез после строки ${boundary}`
+                            : `Разрезать после строки ${boundary}`
+                        }
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onToggleRowCut(boundary);
+                        }}
+                        className={cn(
+                          'absolute z-50 flex size-[18px] -translate-y-1/2 items-center justify-center rounded-full border shadow-sm transition-colors',
+                          active
+                            ? 'border-[#1C1917] bg-[#1C1917] text-white hover:bg-[#292524]'
+                            : 'border-input bg-card text-[#57534E] hover:bg-secondary',
+                        )}
+                        style={{ left: gridPxW + 12, top: boundary * cellPx }}
+                      >
+                        {active ? <X className="size-3" /> : <Plus className="size-3" />}
+                      </button>
+                    );
+                  },
+                )
+              : null}
           </div>
         </div>
       ) : null}
 
       <div className="pointer-events-none absolute bottom-3 left-4 flex items-center gap-2 text-xs text-muted-foreground">
-        <kbd className="rounded border border-input bg-card px-1.5 py-px text-[11px] text-[#57534E]">
-          Протяжка
-        </kbd>
-        по свободным клеткам создаёт бокс
+        {mode === 'layout' ? (
+          <>
+            <kbd className="rounded border border-input bg-card px-1.5 py-px text-[11px] text-[#57534E]">
+              Протяжка
+            </kbd>
+            по свободным клеткам создаёт бокс
+          </>
+        ) : (
+          <>
+            <kbd className="rounded border border-input bg-card px-1.5 py-px text-[11px] text-[#57534E]">
+              + / ×
+            </kbd>
+            на границах колонок и строк режут основание на части
+          </>
+        )}
       </div>
     </main>
   );

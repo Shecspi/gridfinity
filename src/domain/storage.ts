@@ -1,12 +1,15 @@
 import {
   BOX_PALETTE,
+  DEFAULT_BED_HEIGHT_MM,
+  DEFAULT_BED_WIDTH_MM,
   DEFAULT_PLACE_DEPTH_MM,
   DEFAULT_PLACE_WIDTH_MM,
   MAX_HEIGHT_UNITS,
   MIN_HEIGHT_UNITS,
 } from './constants';
-import { computeGrid, isHorizontalAlign, isVerticalAlign, isValidPlaceDim, roundPlaceDim } from './grid';
+import { computeGrid, isHorizontalAlign, isVerticalAlign, isValidBedDim, isValidPlaceDim, roundPlaceDim } from './grid';
 import { isRectInGrid, rectsOverlap } from './layout';
+import { normalizeCuts } from './split';
 import type { Box, PersistedState, Project } from './types';
 
 export const STORAGE_KEY = 'gridfinity.projects.v1';
@@ -41,6 +44,10 @@ export function createProject(name: string, id: string = newId(), now: number = 
     placeMm: { width: DEFAULT_PLACE_WIDTH_MM, depth: DEFAULT_PLACE_DEPTH_MM },
     alignment: { h: 'center', v: 'center' },
     boxes: [],
+    printerBedMm: { width: DEFAULT_BED_WIDTH_MM, height: DEFAULT_BED_HEIGHT_MM },
+    columnCuts: [],
+    rowCuts: [],
+    connectable: true,
   };
 }
 
@@ -99,6 +106,16 @@ export function sanitizeProject(raw: unknown): Project | null {
   if (!isHorizontalAlign(alignment.h) || !isVerticalAlign(alignment.v)) return null;
   const grid = computeGrid(width, depth);
   const now = Date.now();
+
+  const bed = r.printerBedMm as Record<string, unknown> | undefined;
+  let bedWidth = bed ? roundPlaceDim(Number(bed.width)) : DEFAULT_BED_WIDTH_MM;
+  let bedHeight = bed ? roundPlaceDim(Number(bed.height)) : DEFAULT_BED_HEIGHT_MM;
+  if (!isValidBedDim(bedWidth)) bedWidth = DEFAULT_BED_WIDTH_MM;
+  if (!isValidBedDim(bedHeight)) bedHeight = DEFAULT_BED_HEIGHT_MM;
+
+  const rawColumnCuts = Array.isArray(r.columnCuts) ? r.columnCuts.map(Number) : [];
+  const rawRowCuts = Array.isArray(r.rowCuts) ? r.rowCuts.map(Number) : [];
+
   return {
     id: r.id,
     name: r.name.trim() || 'Проект',
@@ -107,6 +124,10 @@ export function sanitizeProject(raw: unknown): Project | null {
     placeMm: { width, depth },
     alignment: { h: alignment.h, v: alignment.v },
     boxes: sanitizeBoxes(r.boxes, grid.cols, grid.rows),
+    printerBedMm: { width: bedWidth, height: bedHeight },
+    columnCuts: normalizeCuts(rawColumnCuts, grid.cols),
+    rowCuts: normalizeCuts(rawRowCuts, grid.rows),
+    connectable: typeof r.connectable === 'boolean' ? r.connectable : true,
   };
 }
 

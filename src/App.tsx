@@ -6,16 +6,23 @@ import { StatusBar } from '@/components/StatusBar';
 import { Toasts } from '@/components/Toasts';
 import { TopBar } from '@/components/TopBar';
 import { buildExportPlan } from '@/domain/export';
+import type { PlannerMode } from '@/domain/types';
 import { requestExport } from '@/geometry/geometryClient';
 import { downloadBytes } from '@/lib/download';
 import { usePlanner } from '@/state/usePlanner';
 
 export default function App() {
   const planner = usePlanner();
+  const [mode, setMode] = useState<PlannerMode>('layout');
   const [exporting, setExporting] = useState(false);
 
   const handleExport = async (): Promise<void> => {
-    const plan = buildExportPlan(planner.activeProject.boxes);
+    const plan = buildExportPlan(
+      planner.activeProject.boxes,
+      planner.grid,
+      planner.layout,
+      planner.layout.connectable,
+    );
     if (plan.files.length === 0) return;
     setExporting(true);
     try {
@@ -53,7 +60,11 @@ export default function App() {
         planner.redo();
         return;
       }
-      if ((event.key === 'Delete' || event.key === 'Backspace') && planner.selectedBoxId) {
+      if (
+        mode === 'layout' &&
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        planner.selectedBoxId
+      ) {
         event.preventDefault();
         planner.removeBox(planner.selectedBoxId);
         return;
@@ -70,22 +81,35 @@ export default function App() {
 
   return (
     <div className="h-full overflow-auto bg-background">
-      <div className="flex h-full min-h-[560px] min-w-[1080px] flex-col overflow-hidden bg-background">
-        <TopBar planner={planner} exporting={exporting} onExport={() => void handleExport()} />
+      <div className="flex h-full min-h-[560px] min-w-[1120px] flex-col overflow-hidden bg-background">
+        <TopBar
+          planner={planner}
+          exporting={exporting}
+          onExport={() => void handleExport()}
+          mode={mode}
+          onModeChange={setMode}
+        />
         <div className="flex min-h-0 flex-1">
           <LeftSidebar planner={planner} />
           <PlannerCanvas
+            mode={mode}
             grid={grid}
             placeMm={layout.placeMm}
             alignment={layout.alignment}
             boxes={layout.boxes}
             selectedBoxId={planner.selectedBoxId}
+            printerBedMm={layout.printerBedMm}
+            columnCuts={layout.columnCuts}
+            rowCuts={layout.rowCuts}
+            pieces={planner.pieces}
             onSelectBox={planner.selectBox}
             onCreateBox={planner.createBox}
             onMoveBox={planner.moveBox}
             onResizeBox={planner.resizeBox}
+            onToggleColumnCut={planner.toggleColumnCut}
+            onToggleRowCut={planner.toggleRowCut}
           />
-          <RightPanel planner={planner} />
+          <RightPanel planner={planner} mode={mode} />
         </div>
         <StatusBar
           grid={grid}

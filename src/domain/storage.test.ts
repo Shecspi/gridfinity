@@ -11,6 +11,8 @@ import {
 } from './storage';
 import type { Project } from './types';
 
+const base: Project = createProject('База', 'p1', 1000);
+
 function memoryStorage(initial?: Record<string, string>): StorageLike & { dump: () => Record<string, string> } {
   const data = new Map<string, string>(Object.entries(initial ?? {}));
   return {
@@ -36,6 +38,10 @@ describe('defaults', () => {
       placeMm: { width: 440, depth: 350 },
       alignment: { h: 'center', v: 'center' },
       boxes: [],
+      printerBedMm: { width: 220, height: 220 },
+      columnCuts: [],
+      rowCuts: [],
+      connectable: true,
     });
     expect(freshState().projects).toHaveLength(1);
     expect(freshState().activeProjectId).not.toBeNull();
@@ -53,8 +59,45 @@ describe('persistence', () => {
     const storage = memoryStorage();
     const state = freshState();
     state.projects[0].boxes.push({ id: 'b1', col: 0, row: 0, w: 2, d: 3, h: 6, color: 2 });
+    state.projects[0].printerBedMm = { width: 256, height: 256 };
+    state.projects[0].columnCuts = [5];
+    state.projects[0].rowCuts = [4];
+    state.projects[0].connectable = false;
     expect(saveState(storage, state)).toBe(true);
     expect(loadState(storage)).toEqual(state);
+  });
+
+  it('fills defaults for projects saved before bed/splits existed', () => {
+    const legacy = {
+      id: 'old',
+      name: 'Старый',
+      createdAt: 1,
+      updatedAt: 1,
+      placeMm: { width: 440, depth: 350 },
+      alignment: { h: 'center', v: 'center' },
+      boxes: [],
+    };
+    const state = sanitizeState({ projects: [legacy], activeProjectId: 'old' });
+    expect(state).not.toBeNull();
+    expect(state!.projects[0].printerBedMm).toEqual({ width: 220, height: 220 });
+    expect(state!.projects[0].columnCuts).toEqual([]);
+    expect(state!.projects[0].rowCuts).toEqual([]);
+    expect(state!.projects[0].connectable).toBe(true);
+  });
+
+  it('sanitizes bad bed sizes, cuts and connectable values', () => {
+    const raw = {
+      ...base,
+      printerBedMm: { width: 10, height: 5000 },
+      columnCuts: [5, 5, 99, 0, 2.5, 'x'],
+      rowCuts: [7],
+      connectable: 'nope',
+    };
+    const state = sanitizeState({ projects: [raw], activeProjectId: 'p1' });
+    expect(state!.projects[0].printerBedMm).toEqual({ width: 220, height: 220 });
+    expect(state!.projects[0].columnCuts).toEqual([5]);
+    expect(state!.projects[0].rowCuts).toEqual([7]);
+    expect(state!.projects[0].connectable).toBe(true);
   });
 
   it('returns fresh state when storage is empty, broken or unavailable', () => {
@@ -76,8 +119,6 @@ describe('persistence', () => {
 });
 
 describe('sanitizing', () => {
-  const base: Project = createProject('База', 'p1', 1000);
-
   it('drops invalid projects and falls back to the first active project', () => {
     const state = sanitizeState({
       projects: [base, { ...base, id: 'p2', placeMm: { width: 10, depth: 350 } }, { ...base, id: 'p3', alignment: { h: 'left', v: 'weird' } }],

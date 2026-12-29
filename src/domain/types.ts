@@ -21,11 +21,22 @@ export interface PlaceMm {
   depth: number;
 }
 
+export interface BedMm {
+  width: number;
+  height: number;
+}
+
 export interface LayoutSnapshot {
   placeMm: PlaceMm;
   alignment: Alignment;
   boxes: Box[];
+  printerBedMm: BedMm;
+  columnCuts: number[];
+  rowCuts: number[];
+  connectable: boolean;
 }
+
+export type PlannerMode = 'layout' | 'baseplate';
 
 export interface Project extends LayoutSnapshot {
   id: string;

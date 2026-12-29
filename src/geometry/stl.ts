@@ -1,10 +1,7 @@
-import type { BinDims } from './binGeometry';
-
-function writeHeader(view: DataView, bytes: Uint8Array, text: string): void {
+function writeHeader(bytes: Uint8Array, text: string): void {
   const encoded = new TextEncoder().encode(text);
   bytes.fill(32, 0, 80);
   bytes.set(encoded.slice(0, 80), 0);
-  void view;
 }
 
 /**
@@ -13,7 +10,7 @@ function writeHeader(view: DataView, bytes: Uint8Array, text: string): void {
 export function encodeBinaryStl(
   positions: Float32Array,
   indices: Uint32Array,
-  dims?: BinDims,
+  header = 'Gridfinity Planner binary STL mm',
 ): Uint8Array {
   if (indices.length % 3 !== 0) throw new Error('Индексный буфер не кратен трём');
   const triangleCount = indices.length / 3;
@@ -21,10 +18,7 @@ export function encodeBinaryStl(
   const buffer = new ArrayBuffer(byteLength);
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
-  const header = dims
-    ? `Gridfinity Planner ${dims.w}x${dims.d}x${dims.h}u mm`
-    : 'Gridfinity Planner binary STL mm';
-  writeHeader(view, bytes, header);
+  writeHeader(bytes, header);
   view.setUint32(80, triangleCount, true);
 
   let offset = 84;

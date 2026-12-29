@@ -10,6 +10,17 @@ export const DEFAULT_PLACE_WIDTH_MM = 440;
 export const DEFAULT_PLACE_DEPTH_MM = 350;
 export const DEFAULT_BOX_HEIGHT_UNITS = 3;
 
+export const MIN_BED_MM = 42;
+export const MAX_BED_MM = 2000;
+export const DEFAULT_BED_WIDTH_MM = 220;
+export const DEFAULT_BED_HEIGHT_MM = 220;
+
+// Baseplate constants — Gridfinity Rebuilt v2.0.0 (thin style, see docs/adr/0004).
+export const BASEPLATE_HEIGHT_MM = 5;
+export const BASEPLATE_OUTER_RADIUS_MM = 4;
+export const BASEPLATE_INNER_RADIUS_MM = 1.15;
+export const BASEPLATE_PROFILE_MID_MM = 1.85;
+
 // Geometry constants — Gridfinity Rebuilt v2.0.0 (see docs/adr/0001).
 export const FOOTPRINT_GAP_MM = 0.5;
 export const WALL_THICKNESS_MM = 1.2;

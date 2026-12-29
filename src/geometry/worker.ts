@@ -1,6 +1,8 @@
 import Module, { type ManifoldToplevel } from 'manifold-3d';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { zipSync } from 'fflate';
+import type { ExportFile } from '../domain/export';
+import { buildBaseplatePieceStl, buildClipStl } from './baseplateGeometry';
 import { buildBinMesh, buildBinStl, type BinMeshData } from './binGeometry';
 import type { GeometryRequest, GeometryResponse } from './protocol';
 
@@ -27,30 +29,32 @@ const MAX_PREVIEW_CACHE = 12;
 const previewCache = new Map<string, BinMeshData>();
 const stlCache = new Map<string, Uint8Array>();
 
-function dimsKey(dims: { w: number; d: number; h: number }): string {
-  return `${dims.w}x${dims.d}x${dims.h}`;
+function cacheGetOrBuild(
+  cache: Map<string, Uint8Array>,
+  key: string,
+  build: () => Uint8Array,
+): Uint8Array {
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const bytes = build();
+  cache.set(key, bytes);
+  return bytes;
 }
 
-function getPreviewMesh(wasm: ManifoldToplevel, dims: { w: number; d: number; h: number }): BinMeshData {
-  const key = dimsKey(dims);
-  const cached = previewCache.get(key);
-  if (cached) return cached;
-  const mesh = buildBinMesh(wasm, dims);
-  if (previewCache.size >= MAX_PREVIEW_CACHE) {
-    const oldest = previewCache.keys().next().value;
-    if (oldest !== undefined) previewCache.delete(oldest);
+function fileStl(wasm: ManifoldToplevel, file: ExportFile): Uint8Array {
+  if (file.kind === 'box') {
+    const { w, d, h } = file.dims;
+    return cacheGetOrBuild(stlCache, `box:${w}x${d}x${h}`, () => buildBinStl(wasm, { w, d, h }));
   }
-  previewCache.set(key, mesh);
-  return mesh;
-}
-
-function getStl(wasm: ManifoldToplevel, dims: { w: number; d: number; h: number }): Uint8Array {
-  const key = dimsKey(dims);
-  const cached = stlCache.get(key);
-  if (cached) return cached;
-  const stl = buildBinStl(wasm, dims);
-  stlCache.set(key, stl);
-  return stl;
+  if (file.kind === 'baseplate') {
+    const { cols, rows, clipHoles } = file;
+    return cacheGetOrBuild(
+      stlCache,
+      `baseplate:${cols}x${rows}:${clipHoles ? 'holes' : 'plain'}`,
+      () => buildBaseplatePieceStl(wasm, cols, rows, { clipHoles }),
+    );
+  }
+  return cacheGetOrBuild(stlCache, 'clip', () => buildClipStl(wasm));
 }
 
 ctx.onmessage = async (event: MessageEvent<GeometryRequest>) => {
@@ -58,7 +62,16 @@ ctx.onmessage = async (event: MessageEvent<GeometryRequest>) => {
   try {
     const wasm = await loadWasm();
     if (request.type === 'preview') {
-      const mesh = getPreviewMesh(wasm, request.dims);
+      const key = `${request.dims.w}x${request.dims.d}x${request.dims.h}`;
+      let mesh = previewCache.get(key);
+      if (!mesh) {
+        mesh = buildBinMesh(wasm, request.dims);
+        if (previewCache.size >= MAX_PREVIEW_CACHE) {
+          const oldest = previewCache.keys().next().value;
+          if (oldest !== undefined) previewCache.delete(oldest);
+        }
+        previewCache.set(key, mesh);
+      }
       const positions = mesh.positions.slice();
       const indices = mesh.indices.slice();
       ctx.postMessage(
@@ -75,8 +88,8 @@ ctx.onmessage = async (event: MessageEvent<GeometryRequest>) => {
       return;
     }
 
-    const files = request.files.map((file) => ({ name: file.name, bytes: getStl(wasm, file.dims) }));
-    if (files.length === 0) throw new Error('Нет боксов для выгрузки');
+    const files = request.files.map((file) => ({ name: file.name, bytes: fileStl(wasm, file) }));
+    if (files.length === 0) throw new Error('Нет файлов для выгрузки');
 
     if (request.single) {
       const bytes = files[0].bytes.slice();

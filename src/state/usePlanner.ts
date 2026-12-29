@@ -9,9 +9,15 @@ import {
   gridOf,
   layoutOf,
   setAlignment as applyAlignment,
+  setConnectable as applyConnectable,
+  setCuts as applyCuts,
   setPlaceDim,
+  setPrinterBedDim as applyBedDim,
+  toggleColumnCut as applyToggleColumnCut,
+  toggleRowCut as applyToggleRowCut,
   updateBox,
 } from '../domain/projectContent';
+import { autoCutsForBed, computePieces, countClips } from '../domain/split';
 import {
   createProject,
   loadState,
@@ -44,6 +50,20 @@ function removedBoxesToast(count: number): string {
   return `Удалено ${count} ${pluralRu(count, ['бокс', 'бокса', 'боксов'])}`;
 }
 
+function applyLayoutSnapshot(project: Project, layout: LayoutSnapshot, now: number): Project {
+  return {
+    ...project,
+    placeMm: layout.placeMm,
+    alignment: layout.alignment,
+    boxes: layout.boxes,
+    printerBedMm: layout.printerBedMm,
+    columnCuts: layout.columnCuts,
+    rowCuts: layout.rowCuts,
+    connectable: layout.connectable,
+    updatedAt: now,
+  };
+}
+
 export function usePlanner() {
   const initialRef = useRef<{ state: PersistedState; storage: StorageLike | null } | null>(null);
   if (initialRef.current === null) {
@@ -71,6 +91,14 @@ export function usePlanner() {
   );
   const usedCells = useMemo(() => countUsedCells(activeProject.boxes), [activeProject.boxes]);
   const freeCells = grid.cols * grid.rows - usedCells;
+  const pieces = useMemo(
+    () => computePieces(grid, layout.columnCuts, layout.rowCuts),
+    [grid, layout.columnCuts, layout.rowCuts],
+  );
+  const clipsCount = useMemo(
+    () => countClips(grid, layout.columnCuts, layout.rowCuts, layout.connectable),
+    [grid, layout.columnCuts, layout.rowCuts, layout.connectable],
+  );
   const selectedBoxNumber = useMemo(() => {
     if (!selectedBox) return null;
     const sorted = sortBoxesForExport(activeProject.boxes);
@@ -117,15 +145,7 @@ export function usePlanner() {
     setFuture([]);
     setProjects((prev) =>
       prev.map((project) =>
-        project.id === activeProjectId
-          ? {
-              ...project,
-              placeMm: next.placeMm,
-              alignment: next.alignment,
-              boxes: next.boxes,
-              updatedAt: now,
-            }
-          : project,
+        project.id === activeProjectId ? applyLayoutSnapshot(project, next, now) : project,
       ),
     );
   };
@@ -145,13 +165,7 @@ export function usePlanner() {
     setProjects((prev) =>
       prev.map((project) =>
         project.id === activeProjectId
-          ? {
-              ...project,
-              placeMm: previous.placeMm,
-              alignment: previous.alignment,
-              boxes: previous.boxes,
-              updatedAt: Date.now(),
-            }
+          ? applyLayoutSnapshot(project, previous, Date.now())
           : project,
       ),
     );
@@ -165,15 +179,7 @@ export function usePlanner() {
     setPast([...past, layout]);
     setProjects((prev) =>
       prev.map((project) =>
-        project.id === activeProjectId
-          ? {
-              ...project,
-              placeMm: next.placeMm,
-              alignment: next.alignment,
-              boxes: next.boxes,
-              updatedAt: Date.now(),
-            }
-          : project,
+        project.id === activeProjectId ? applyLayoutSnapshot(project, next, Date.now()) : project,
       ),
     );
   }, [past, future, layout, activeProjectId]);
@@ -196,6 +202,32 @@ export function usePlanner() {
 
   const setAlignment = (alignment: Alignment): void => {
     commit(applyAlignment(layout, alignment));
+  };
+
+  const setPrinterBedDim = (axis: 'width' | 'height', value: number): void => {
+    const next = applyBedDim(layout, axis, value);
+    if (next !== layout) commit(next, { coalesceKey: `bed-${axis}` });
+  };
+
+  const toggleColumnCut = (boundary: number): void => {
+    const next = applyToggleColumnCut(layout, boundary);
+    if (next !== layout) commit(next);
+  };
+
+  const toggleRowCut = (boundary: number): void => {
+    const next = applyToggleRowCut(layout, boundary);
+    if (next !== layout) commit(next);
+  };
+
+  const setConnectable = (value: boolean): void => {
+    const next = applyConnectable(layout, value);
+    if (next !== layout) commit(next);
+  };
+
+  const autoSplitForBed = (): void => {
+    const cuts = autoCutsForBed(grid, layout.printerBedMm);
+    const next = applyCuts(layout, cuts);
+    if (next !== layout) commit(next);
   };
 
   const createBox = (rect: Rect): void => {
@@ -307,6 +339,8 @@ export function usePlanner() {
     selectedBoxNumber,
     usedCells,
     freeCells,
+    pieces,
+    clipsCount,
     canUndo: past.length > 0,
     canRedo: future.length > 0,
     toasts,
@@ -314,6 +348,11 @@ export function usePlanner() {
     dismissToast,
     setPlaceDimension,
     setAlignment,
+    setPrinterBedDim,
+    toggleColumnCut,
+    toggleRowCut,
+    setConnectable,
+    autoSplitForBed,
     createBox,
     moveBox,
     resizeBox,

@@ -4,7 +4,9 @@ import {
   alignmentTitle,
   computeGrid,
   computeInsetsMm,
+  isValidBedDim,
   isValidPlaceDim,
+  parseBedInput,
   parsePlaceInput,
 } from './grid';
 
@@ -65,6 +67,29 @@ describe('parsePlaceInput', () => {
     const high = parsePlaceInput('1261');
     expect(high.ok).toBe(false);
     if (!high.ok) expect(high.error).toContain('1260');
+  });
+});
+
+describe('printer bed input', () => {
+  it('accepts 42…2000 mm and parses decimals with comma or dot', () => {
+    expect(isValidBedDim(42)).toBe(true);
+    expect(isValidBedDim(2000)).toBe(true);
+    expect(isValidBedDim(41.9)).toBe(false);
+    expect(isValidBedDim(2000.1)).toBe(false);
+    expect(parseBedInput('220')).toEqual({ ok: true, value: 220 });
+    expect(parseBedInput('256,5')).toEqual({ ok: true, value: 256.5 });
+    expect(parseBedInput('256.5')).toEqual({ ok: true, value: 256.5 });
+  });
+
+  it('reports range and format errors', () => {
+    const low = parseBedInput('41');
+    expect(low.ok).toBe(false);
+    if (!low.ok) expect(low.error).toContain('42');
+    const high = parseBedInput('2001');
+    expect(high.ok).toBe(false);
+    if (!high.ok) expect(high.error).toContain('2000');
+    expect(parseBedInput('abc').ok).toBe(false);
+    expect(parseBedInput('').ok).toBe(false);
   });
 });
 

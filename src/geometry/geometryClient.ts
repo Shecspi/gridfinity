@@ -1,4 +1,4 @@
-import type { ExportDims } from '../domain/export';
+import type { ExportFile } from '../domain/export';
 import type {
   BinDims,
   ExportResponse,
@@ -8,7 +8,7 @@ import type {
 } from './protocol';
 
 export interface ExportRequestPlan {
-  files: Array<{ name: string; dims: ExportDims }>;
+  files: ExportFile[];
   archiveName: string;
   single: boolean;
 }

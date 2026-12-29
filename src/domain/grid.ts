@@ -1,7 +1,9 @@
 import {
   GRID_MM,
+  MAX_BED_MM,
   MAX_PLACE_CELLS,
   MAX_PLACE_MM,
+  MIN_BED_MM,
   MIN_PLACE_MM,
   PLACE_DECIMALS,
 } from './constants';
@@ -37,15 +39,27 @@ export type PlaceParseResult =
   | { ok: true; value: number }
   | { ok: false; error: string };
 
-export function parsePlaceInput(raw: string): PlaceParseResult {
+export function isValidBedDim(value: number): boolean {
+  return Number.isFinite(value) && value >= MIN_BED_MM - EPS && value <= MAX_BED_MM + EPS;
+}
+
+function parseMmInput(raw: string, min: number, max: number, isValid: (v: number) => boolean): PlaceParseResult {
   const normalized = raw.trim().replace(',', '.');
   if (!normalized) return { ok: false, error: 'Укажите размер в миллиметрах' };
   if (!/^\d+(\.\d+)?$/.test(normalized)) return { ok: false, error: 'Введите число в миллиметрах' };
   const value = roundPlaceDim(Number.parseFloat(normalized));
-  if (!isValidPlaceDim(value)) {
-    return { ok: false, error: `От ${MIN_PLACE_MM} до ${MAX_PLACE_MM} мм` };
+  if (!isValid(value)) {
+    return { ok: false, error: `От ${min} до ${max} мм` };
   }
   return { ok: true, value };
+}
+
+export function parsePlaceInput(raw: string): PlaceParseResult {
+  return parseMmInput(raw, MIN_PLACE_MM, MAX_PLACE_MM, isValidPlaceDim);
+}
+
+export function parseBedInput(raw: string): PlaceParseResult {
+  return parseMmInput(raw, MIN_BED_MM, MAX_BED_MM, isValidBedDim);
 }
 
 function splitAxis(leftover: number, position: 'start' | 'center' | 'end'): { start: number; end: number } {

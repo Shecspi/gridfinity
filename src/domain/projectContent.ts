@@ -1,12 +1,15 @@
 import {
+  DEFAULT_BED_HEIGHT_MM,
+  DEFAULT_BED_WIDTH_MM,
   DEFAULT_BOX_HEIGHT_UNITS,
   DEFAULT_PLACE_DEPTH_MM,
   DEFAULT_PLACE_WIDTH_MM,
   MAX_HEIGHT_UNITS,
   MIN_HEIGHT_UNITS,
 } from './constants';
-import { computeGrid, isValidPlaceDim, roundPlaceDim } from './grid';
+import { computeGrid, isValidBedDim, isValidPlaceDim, roundPlaceDim } from './grid';
 import { canPlaceRect, findFreeSpot, isRectInGrid, nextFreeColor, shrinkBoxesToGrid } from './layout';
+import { normalizeCuts } from './split';
 import type { Alignment, Box, LayoutSnapshot, Project, Rect } from './types';
 
 export function emptyLayout(): LayoutSnapshot {
@@ -14,14 +17,26 @@ export function emptyLayout(): LayoutSnapshot {
     placeMm: { width: DEFAULT_PLACE_WIDTH_MM, depth: DEFAULT_PLACE_DEPTH_MM },
     alignment: { h: 'center', v: 'center' },
     boxes: [],
+    printerBedMm: { width: DEFAULT_BED_WIDTH_MM, height: DEFAULT_BED_HEIGHT_MM },
+    columnCuts: [],
+    rowCuts: [],
+    connectable: true,
   };
 }
 
-export function layoutOf(project: Pick<Project, 'placeMm' | 'alignment' | 'boxes'>): LayoutSnapshot {
+export function layoutOf(
+  project: Pick<Project, 'placeMm' | 'alignment' | 'boxes'> &
+    Partial<Pick<Project, 'printerBedMm' | 'columnCuts' | 'rowCuts' | 'connectable'>>,
+): LayoutSnapshot {
+  const defaults = emptyLayout();
   return {
     placeMm: { ...project.placeMm },
     alignment: { ...project.alignment },
     boxes: project.boxes,
+    printerBedMm: project.printerBedMm ? { ...project.printerBedMm } : defaults.printerBedMm,
+    columnCuts: project.columnCuts ? [...project.columnCuts] : [],
+    rowCuts: project.rowCuts ? [...project.rowCuts] : [],
+    connectable: project.connectable ?? true,
   };
 }
 
@@ -41,9 +56,63 @@ export function setPlaceDim(
   const grid = computeGrid(placeMm.width, placeMm.depth);
   const { boxes, removed } = shrinkBoxesToGrid(layout.boxes, grid);
   return {
-    layout: { ...layout, placeMm, boxes },
+    layout: {
+      ...layout,
+      placeMm,
+      boxes,
+      columnCuts: normalizeCuts(layout.columnCuts, grid.cols),
+      rowCuts: normalizeCuts(layout.rowCuts, grid.rows),
+    },
     removed,
   };
+}
+
+function toggleSorted(cuts: readonly number[], boundary: number): number[] {
+  return cuts.includes(boundary) ? cuts.filter((cut) => cut !== boundary) : [...cuts, boundary].sort((a, b) => a - b);
+}
+
+export function toggleColumnCut(layout: LayoutSnapshot, boundary: number): LayoutSnapshot {
+  const grid = gridOf(layout);
+  if (!Number.isInteger(boundary) || boundary < 1 || boundary > grid.cols - 1) return layout;
+  return { ...layout, columnCuts: toggleSorted(layout.columnCuts, boundary) };
+}
+
+export function toggleRowCut(layout: LayoutSnapshot, boundary: number): LayoutSnapshot {
+  const grid = gridOf(layout);
+  if (!Number.isInteger(boundary) || boundary < 1 || boundary > grid.rows - 1) return layout;
+  return { ...layout, rowCuts: toggleSorted(layout.rowCuts, boundary) };
+}
+
+export function setPrinterBedDim(
+  layout: LayoutSnapshot,
+  axis: 'width' | 'height',
+  value: number,
+): LayoutSnapshot {
+  const rounded = roundPlaceDim(value);
+  if (!isValidBedDim(rounded)) return layout;
+  if (layout.printerBedMm[axis] === rounded) return layout;
+  return { ...layout, printerBedMm: { ...layout.printerBedMm, [axis]: rounded } };
+}
+
+export function setConnectable(layout: LayoutSnapshot, connectable: boolean): LayoutSnapshot {
+  if (layout.connectable === connectable) return layout;
+  return { ...layout, connectable };
+}
+
+export function setCuts(
+  layout: LayoutSnapshot,
+  cuts: { columnCuts: readonly number[]; rowCuts: readonly number[] },
+): LayoutSnapshot {
+  const grid = gridOf(layout);
+  const columnCuts = normalizeCuts(cuts.columnCuts, grid.cols);
+  const rowCuts = normalizeCuts(cuts.rowCuts, grid.rows);
+  const same =
+    columnCuts.length === layout.columnCuts.length &&
+    rowCuts.length === layout.rowCuts.length &&
+    columnCuts.every((cut, index) => cut === layout.columnCuts[index]) &&
+    rowCuts.every((cut, index) => cut === layout.rowCuts[index]);
+  if (same) return layout;
+  return { ...layout, columnCuts, rowCuts };
 }
 
 export function setAlignment(layout: LayoutSnapshot, alignment: Alignment): LayoutSnapshot {

@@ -5,7 +5,12 @@ import {
   emptyLayout,
   gridOf,
   setAlignment,
+  setConnectable,
+  setCuts,
   setPlaceDim,
+  setPrinterBedDim,
+  toggleColumnCut,
+  toggleRowCut,
   updateBox,
 } from './projectContent';
 import { layoutOf } from './projectContent';
@@ -27,6 +32,10 @@ describe('layout creation and alignment', () => {
       placeMm: { width: 440, depth: 350 },
       alignment: { h: 'center', v: 'center' },
       boxes: [],
+      printerBedMm: { width: 220, height: 220 },
+      columnCuts: [],
+      rowCuts: [],
+      connectable: true,
     });
     expect(gridOf(emptyLayout())).toMatchObject({ cols: 10, rows: 8 });
   });
@@ -109,6 +118,60 @@ describe('shrinking the place', () => {
     expect(setPlaceDim(layout, 'width', 41)).toBeNull();
     expect(setPlaceDim(layout, 'width', 1261)).toBeNull();
     expect(setPlaceDim(layout, 'width', 420)!.layout).toBe(layout);
+  });
+
+  it('drops cut lines that fall outside the shrunken grid', () => {
+    const layout: LayoutSnapshot = {
+      ...layoutWithBoxes([]),
+      columnCuts: [2, 5, 8],
+      rowCuts: [3, 6],
+    };
+    const result = setPlaceDim(layout, 'width', 210); // 5 × 10 cells
+    expect(result).not.toBeNull();
+    expect(result!.layout.columnCuts).toEqual([2]);
+    const result2 = setPlaceDim(layout, 'depth', 210); // 10 × 5 cells
+    expect(result2!.layout.rowCuts).toEqual([3]);
+  });
+});
+
+describe('baseplate splits and printer bed', () => {
+  it('toggles column cuts only on internal boundaries and keeps them sorted', () => {
+    const layout = emptyLayout(); // 10 × 8
+    expect(toggleColumnCut(layout, 0)).toBe(layout);
+    expect(toggleColumnCut(layout, 10)).toBe(layout);
+    expect(toggleColumnCut(layout, 1.5)).toBe(layout);
+    const a = toggleColumnCut(layout, 5);
+    expect(a.columnCuts).toEqual([5]);
+    const b = toggleColumnCut(a, 2);
+    expect(b.columnCuts).toEqual([2, 5]);
+    const c = toggleColumnCut(b, 5);
+    expect(c.columnCuts).toEqual([2]);
+    expect(toggleRowCut(layout, 8)).toBe(layout);
+    expect(toggleRowCut(layout, 3).rowCuts).toEqual([3]);
+  });
+
+  it('updates the printer bed with validation and the same-reference no-op', () => {
+    const layout = emptyLayout();
+    expect(setPrinterBedDim(layout, 'width', 220)).toBe(layout);
+    const bigger = setPrinterBedDim(layout, 'width', 300);
+    expect(bigger.printerBedMm).toEqual({ width: 300, height: 220 });
+    expect(setPrinterBedDim(layout, 'height', 41)).toBe(layout);
+    expect(setPrinterBedDim(layout, 'height', 2001)).toBe(layout);
+    expect(setPrinterBedDim(layout, 'width', Number.NaN)).toBe(layout);
+  });
+
+  it('toggles connectable and replaces cuts atomically', () => {
+    const layout = emptyLayout();
+    expect(setConnectable(layout, true)).toBe(layout);
+    expect(setConnectable(layout, false).connectable).toBe(false);
+    const cut = setCuts(layout, { columnCuts: [5], rowCuts: [4] });
+    expect(cut.columnCuts).toEqual([5]);
+    expect(cut.rowCuts).toEqual([4]);
+    expect(setCuts(cut, { columnCuts: [5], rowCuts: [4] })).toBe(cut);
+    // out-of-range and duplicate cuts are normalized
+    const norm = setCuts(layout, { columnCuts: [10, 0, 3, 3, -1], rowCuts: [8, 2] });
+    expect(norm.columnCuts).toEqual([3]);
+    expect(norm.rowCuts).toEqual([2]);
   });
 });
 

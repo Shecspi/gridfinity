@@ -1,19 +1,14 @@
-import type { ExportDims } from '../domain/export';
+import type { ExportFile } from '../domain/export';
 import type { BinDims } from './binGeometry';
 
 export type { BinDims };
-
-export interface ExportFileRequest {
-  name: string;
-  dims: ExportDims;
-}
 
 export type GeometryRequest =
   | { id: number; type: 'preview'; dims: BinDims }
   | {
       id: number;
       type: 'export';
-      files: ExportFileRequest[];
+      files: ExportFile[];
       archiveName: string;
       single: boolean;
     };

@@ -1,16 +1,23 @@
 import * as React from 'react';
 import { formatInputNumber } from '@/domain/format';
-import { parsePlaceInput } from '@/domain/grid';
+import { parsePlaceInput, type PlaceParseResult } from '@/domain/grid';
 import { cn } from '@/lib/utils';
 
-interface PlaceDimInputProps {
+interface DimensionInputProps {
   label: string;
   value: number;
   onCommit: (value: number) => void;
+  parse?: (raw: string) => PlaceParseResult;
   testId?: string;
 }
 
-export function PlaceDimInput({ label, value, onCommit, testId }: PlaceDimInputProps) {
+export function DimensionInput({
+  label,
+  value,
+  onCommit,
+  parse = parsePlaceInput,
+  testId,
+}: DimensionInputProps) {
   const inputId = React.useId();
   const errorId = `${inputId}-error`;
   const [text, setText] = React.useState(() => formatInputNumber(value));
@@ -29,7 +36,7 @@ export function PlaceDimInput({ label, value, onCommit, testId }: PlaceDimInputP
 
   const handleChange = (raw: string) => {
     setText(raw);
-    const parsed = parsePlaceInput(raw);
+    const parsed = parse(raw);
     if (parsed.ok) {
       setError(null);
       setShowError(false);
@@ -41,7 +48,7 @@ export function PlaceDimInput({ label, value, onCommit, testId }: PlaceDimInputP
   };
 
   const handleBlur = () => {
-    const parsed = parsePlaceInput(text);
+    const parsed = parse(text);
     if (!parsed.ok) {
       setError(parsed.error);
       setShowError(true);
