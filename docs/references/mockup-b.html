@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Мокап B — canvas-first</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;}
+body{background:#FAFAF9;color:#1C1917;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'DejaVu Sans',sans-serif;font-size:13px;line-height:1.4;-webkit-font-smoothing:antialiased;}
+.app{width:1440px;height:900px;display:flex;flex-direction:column;overflow:hidden;background:#FAFAF9;}
+.topbar{height:48px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #E7E5E4;background:#FAFAF9;}
+.logo{width:18px;height:18px;display:block}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px;letter-spacing:-0.01em;}
+.topbar-sep{width:1px;height:20px;background:#E7E5E4;margin:0 4px;}
+.proj-btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid #E7E5E4;border-radius:6px;background:#fff;font:inherit;font-weight:500;font-size:13px;color:#1C1917;}
+.proj-btn .muted{color:#78716C;font-weight:400;}
+.spacer{flex:1}
+.btn{height:32px;padding:0 12px;border-radius:6px;font:inherit;font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;background:transparent;color:#1C1917;}
+.btn-primary{background:#0F766E;color:#fff;}
+.btn-ghost{color:#57534E;}
+.main{flex:1;position:relative;min-height:0;background-color:#F5F5F4;background-image:radial-gradient(#DBD8D3 1px, transparent 1px);background-size:22px 22px;overflow:hidden;}
+.place-wrap{position:absolute;left:446px;top:192px;}
+.place-label{position:absolute;left:0;top:-23px;font-size:12px;color:#78716C;white-space:nowrap;}
+.place-label b{font-weight:500;color:#57534E;}
+.place{position:relative;border:1px dashed #A8A29E;border-radius:3px;background:rgba(255,255,255,.55);}
+.grid{position:absolute;background-image:linear-gradient(to right,#E7E5E4 1px, transparent 1px),linear-gradient(to bottom,#E7E5E4 1px, transparent 1px);background-size:50px 50px;border:1px solid #D6D3D1;background-color:#FCFCFB;}
+.box{position:absolute;padding:3px;z-index:1;}
+.box-in{position:relative;width:100%;height:100%;border-radius:9px;border:1px solid;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.15;}
+.box-in .d{font-size:12px;font-weight:600;letter-spacing:-0.01em;}
+.box-in .h{font-size:11px;font-weight:500;opacity:.75;font-family:'JetBrains Mono',monospace;}
+.sage .box-in{background:#DDE8D8;border-color:#9DB597;color:#3F5A3A;}
+.sand .box-in{background:#F0E6D2;border-color:#CBB58B;color:#6B5630;}
+.blue .box-in{background:#DDE5EF;border-color:#9FB2CB;color:#3C5477;}
+.clay .box-in{background:#F2DFD6;border-color:#D6A793;color:#7A4936;}
+.neutral .box-in{background:#EAE7E2;border-color:#C4BEB6;color:#57534E;}
+.box.sel{z-index:3;}
+.box.sel .box-in{box-shadow:0 0 0 2px #0F766E;}
+.handle{position:absolute;width:9px;height:9px;background:#fff;border:2px solid #0F766E;border-radius:2px;z-index:4;}
+.handle.tl{left:-6px;top:-6px}.handle.tr{right:-6px;top:-6px}.handle.bl{left:-6px;bottom:-6px}.handle.br{right:-6px;bottom:-6px}
+.panel{position:absolute;background:#fff;border:1px solid #E7E5E4;border-radius:10px;box-shadow:0 1px 2px rgba(28,25,23,.04);}
+.left-panel{left:16px;top:16px;width:276px;padding:16px;}
+.right-card{right:16px;bottom:16px;width:320px;padding:16px;}
+.sec-title{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#78716C;margin:0 0 10px;}
+.field-label{font-size:12px;color:#57534E;margin-bottom:5px;display:block;}
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.inp{display:flex;align-items:center;height:34px;border:1px solid #D6D3D1;border-radius:6px;background:#fff;padding:0 8px 0 10px;}
+.inp .val{flex:1;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:500;color:#1C1917;}
+.inp .unit{font-size:11.5px;color:#78716C;}
+.calc{margin-top:10px;border:1px solid #E7E5E4;border-radius:8px;background:#FAFAF9;padding:10px 12px;}
+.calc-main{display:flex;align-items:baseline;gap:6px;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:600;}
+.calc-main span{font-family:'Inter',sans-serif;font-size:12px;font-weight:400;color:#78716C;}
+.calc-sub{margin-top:3px;font-size:12px;color:#78716C;}
+.align-head{display:flex;justify-content:space-between;align-items:baseline;margin-top:16px;}
+.align-head .field-label{margin-bottom:0;}
+.align-val{font-size:12px;color:#78716C;}
+.align{display:grid;grid-template-columns:repeat(3,26px);grid-template-rows:repeat(3,26px);gap:4px;margin-top:8px;}
+.align i{display:block;border:1px solid #D6D3D1;border-radius:5px;background:#fff;position:relative;}
+.align i.on{border-color:#0F766E;background:#0F766E;}
+.align i.on::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;}
+.sep{height:1px;background:#E7E5E4;margin:16px 0 12px;}
+.proj-link{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:500;color:#1C1917;}
+.proj-link span{font-size:12px;font-weight:400;color:#78716C;}
+.hint-pill{position:absolute;left:16px;bottom:16px;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #E7E5E4;border-radius:8px;padding:8px 12px;font-size:12px;color:#78716C;}
+.hint-pill kbd{font-family:inherit;font-size:11px;border:1px solid #D6D3D1;background:#FAFAF9;border-radius:4px;padding:1px 5px;color:#57534E;}
+.right-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;}
+.right-top .sec-title{margin:0;}
+.num{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:#A8A29E;}
+.preview{position:relative;height:224px;border:1px solid #E7E5E4;border-radius:10px;background-color:#FCFCFB;background-image:repeating-linear-gradient(60deg, rgba(28,25,23,.035) 0 1px, transparent 1px 34px),repeating-linear-gradient(-60deg, rgba(28,25,23,.035) 0 1px, transparent 1px 34px);overflow:hidden;display:flex;align-items:center;justify-content:center;}
+.preview svg{width:236px;height:190px;}
+.preview-tag{position:absolute;left:10px;top:10px;font-size:10.5px;font-weight:600;letter-spacing:.08em;color:#A8A29E;text-transform:uppercase;}
+.preview-hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:11px;color:#A8A29E;}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;}
+.stepper .field-label{margin-bottom:5px;}
+.step{display:flex;align-items:center;height:34px;border:1px solid #D6D3D1;border-radius:6px;background:#fff;overflow:hidden;}
+.step .s-btn{width:26px;height:100%;display:flex;align-items:center;justify-content:center;color:#78716C;font-size:14px;flex:none;}
+.step .s-val{flex:1;text-align:center;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;border-left:1px solid #F0EFEC;border-right:1px solid #F0EFEC;line-height:32px;white-space:nowrap;}
+.info{margin-top:11px;font-size:12px;color:#78716C;line-height:1.5;}
+.info b{color:#57534E;font-weight:500;}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;}
+.act{height:34px;border:1px solid #D6D3D1;border-radius:6px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:500;color:#44403C;}
+.act.danger{color:#9A3412;border-color:#E7D5CE;}
+.statusbar{height:28px;flex:none;border-top:1px solid #E7E5E4;background:#FAFAF9;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:12px;color:#78716C;}
+.statusbar .dot{width:3px;height:3px;border-radius:50%;background:#A8A29E;}
+.statusbar b{font-weight:500;color:#57534E;}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 18 18" fill="none"><rect x="1" y="1" width="7" height="7" rx="1.5" fill="#0F766E"/><rect x="10" y="1" width="7" height="7" rx="1.5" fill="#1C1917"/><rect x="1" y="10" width="7" height="7" rx="1.5" fill="#1C1917"/><rect x="10" y="10" width="7" height="7" rx="1.5" fill="#1C1917"/></svg>
+      <span>Gridfinity Planner</span>
+    </div>
+    <span class="topbar-sep"></span>
+    <button class="proj-btn"><span class="muted">Проект</span> Ящик стола <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 4l3 3 3-3" stroke="#78716C" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="spacer"></div>
+    <button class="btn btn-ghost">Поделиться</button>
+    <button class="btn btn-primary"><svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1.5v7m0 0L3.8 5.8M6.5 8.5l2.7-2.7M2 11h9" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Скачать STL</button>
+  </header>
+
+  <div class="main">
+    <div class="place-wrap">
+      <div class="place-label"><b>Место</b> 460 × 370 мм · привязка по центру</div>
+      <div class="place" style="width:548px;height:440px;">
+        <div class="grid" id="grid" style="left:24px;top:20px;width:500px;height:400px;"></div>
+      </div>
+    </div>
+
+    <div class="panel left-panel">
+      <h2 class="sec-title">Место</h2>
+      <div class="inputs">
+        <div><label class="field-label">Ширина</label><div class="inp"><span class="val">460</span><span class="unit">мм</span></div></div>
+        <div><label class="field-label">Глубина</label><div class="inp"><span class="val">370</span><span class="unit">мм</span></div></div>
+      </div>
+      <div class="calc">
+        <div class="calc-main">10 × 8 <span>клеток</span></div>
+        <div class="calc-sub">Сетка 420 × 336 мм</div>
+        <div class="calc-sub">Остаток 40 × 34 мм</div>
+      </div>
+      <div class="align-head"><label class="field-label">Привязка сетки</label><span class="align-val">по центру</span></div>
+      <div class="align"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+      <div class="sep"></div>
+      <div class="proj-link">Все проекты <span>3 сохранённых →</span></div>
+    </div>
+
+    <div class="hint-pill"><kbd>Протяжка</kbd> по свободным клеткам создаёт бокс</div>
+
+    <div class="panel right-card">
+      <div class="right-top"><h2 class="sec-title">Выбранный бокс</h2><span class="num">№ 8</span></div>
+      <div class="preview">
+        <span class="preview-tag">3D</span>
+        <svg viewBox="0 0 320 260" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="cav" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#D3CFC7"/><stop offset="1" stop-color="#EAE7E1"/>
+            </linearGradient>
+          </defs>
+          <ellipse cx="160" cy="214" rx="104" ry="13" fill="#ECE9E4"/>
+          <g stroke="#B5AFA5" stroke-width="1" stroke-linejoin="round">
+            <polygon points="160,34 262,86 160,138 58,86" fill="#F7F6F2"/>
+            <polygon points="160,40.8 248.7,86 160,131.2 71.3,86" fill="url(#cav)"/>
+            <polygon points="58,86 160,138 160,190 58,138" fill="#F1EFEA"/>
+            <polygon points="160,138 262,86 262,138 160,190" fill="#E4E1DA"/>
+            <polygon points="58,138 160,190 160,197.8 70.2,152" fill="#E8E5DE"/>
+            <polygon points="160,190 262,138 249.8,152 160,197.8" fill="#D8D4CB"/>
+            <polygon points="70.2,152 160,197.8 160,213.8 70.2,168" fill="#ECE9E3"/>
+            <polygon points="160,197.8 249.8,152 249.8,168 160,213.8" fill="#DDD9D0"/>
+          </g>
+        </svg>
+        <div class="preview-hint">Потяните, чтобы повернуть</div>
+      </div>
+      <div class="controls">
+        <div class="stepper"><label class="field-label">Ширина</label><div class="step"><span class="s-btn">−</span><span class="s-val">3</span><span class="s-btn">+</span></div></div>
+        <div class="stepper"><label class="field-label">Глубина</label><div class="step"><span class="s-btn">−</span><span class="s-val">3</span><span class="s-btn">+</span></div></div>
+        <div class="stepper"><label class="field-label">Высота</label><div class="step"><span class="s-btn">−</span><span class="s-val">6u</span><span class="s-btn">+</span></div></div>
+      </div>
+      <div class="info"><b>3 × 3 клетки</b> · 125,5 × 125,5 мм<br><b>6u</b> = 42 мм до верха стенки, бортик стопки сверху</div>
+      <div class="actions"><div class="act">Дублировать</div><div class="act danger">Удалить</div></div>
+    </div>
+  </div>
+
+  <footer class="statusbar">
+    <span>Сетка <b>10 × 8</b></span><span class="dot"></span><span>420 × 336 мм</span><span class="dot"></span><span>Место 460 × 370 мм</span>
+    <div class="spacer"></div>
+    <span>Боксов: <b>12</b></span><span class="dot"></span><span>Свободно клеток: <b>8</b></span>
+  </footer>
+</div>
+<script>
+const boxes = [
+  {c:0,r:0,w:3,h:2,u:6,cls:'sage'},
+  {c:3,r:0,w:2,h:2,u:3,cls:'sand'},
+  {c:5,r:0,w:4,h:3,u:6,cls:'blue'},
+  {c:9,r:0,w:1,h:4,u:5,cls:'clay'},
+  {c:0,r:2,w:2,h:3,u:4,cls:'clay'},
+  {c:2,r:2,w:1,h:1,u:2,cls:'neutral'},
+  {c:3,r:2,w:2,h:4,u:7,cls:'sage'},
+  {c:0,r:5,w:3,h:3,u:6,cls:'sand',sel:true},
+  {c:5,r:3,w:4,h:2,u:4,cls:'sand'},
+  {c:5,r:5,w:2,h:3,u:8,cls:'blue'},
+  {c:7,r:5,w:2,h:2,u:3,cls:'clay'},
+  {c:3,r:6,w:2,h:2,u:5,cls:'sand'}
+];
+const grid = document.getElementById('grid');
+const cell = 50;
+boxes.forEach(b => {
+  const el = document.createElement('div');
+  el.className = 'box ' + b.cls + (b.sel ? ' sel' : '');
+  el.style.cssText = `left:${b.c*cell}px;top:${b.r*cell}px;width:${b.w*cell}px;height:${b.h*cell}px;`;
+  el.innerHTML = `<div class="box-in"><span class="d">${b.w}×${b.h}</span><span class="h">${b.u}u</span>${b.sel ? '<i class="handle tl"></i><i class="handle tr"></i><i class="handle bl"></i><i class="handle br"></i>' : ''}</div>`;
+  grid.appendChild(el);
+});
+</script>
+</body>
+</html>
